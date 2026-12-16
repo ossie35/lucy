@@ -181,6 +181,23 @@ async function weather(){
     }catch(e){speak('Hava durumunu alamadım.')}
   },()=>speak('Konum izni vermen gerekiyor.'));
 }
+const coins={dolar:'USD',euro:'EUR',avro:'EUR',sterlin:'GBP',lira:'TRY',tl:'TRY',frank:'CHF',yen:'JPY'};
+async function kur(s){
+  const found=[];
+  for(const k in coins){const i=s.indexOf(k);if(i>=0)found.push([i,coins[k]])}
+  found.sort((a,b)=>a[0]-b[0]);
+  if(found.length<1)return speak('Hangi para birimi?');
+  const from=found[0][1],to=found[1]?found[1][1]:'TRY';
+  if(from===to)return speak('İki para birimi aynı.');
+  const m=s.match(/(\d+(?:[.,]\d+)?)/);
+  const n=m?+m[1].replace(',','.'):1;
+  speak('Bakıyorum.');
+  try{
+    const r=await fetch(`https://api.frankfurter.dev/v1/latest?amount=${n}&base=${from}&symbols=${to}`);
+    const v=(await r.json()).rates[to];
+    speak(`${n} ${from}, yaklaşık ${v.toFixed(2)} ${to} eder.`);
+  }catch(e){speak('Kuru alamadım.')}
+}
 function command(raw){
   const s=digits(raw.toLocaleLowerCase('tr').replace(/\blucy\b|\blusi\b/g,'').trim());
   if(/iptal|sil/.test(s)){
@@ -206,11 +223,26 @@ function command(raw){
     return speak(`Alarm ${d.getDate()===new Date().getDate()?'bugün':'yarın'} saat ${clock(d)} için kuruldu.`);
   }
   if(s.includes('hava'))return weather();
+if(/dolar|euro|avro|sterlin|lira|\btl\b|frank|yen/.test(s)&&/kaç|kur|eder/.test(s))return kur(s);const cities={londra:'Europe/London',paris:'Europe/Paris',berlin:'Europe/Berlin',moskova:'Europe/Moscow',dubai:'Asia/Dubai',tokyo:'Asia/Tokyo',pekin:'Asia/Shanghai','new york':'America/New_York',istanbul:'Europe/Istanbul',budapeşte:'Europe/Budapest'};
+for(const k in cities)if(s.includes(k)&&s.includes('saat')){
+  const t=new Date().toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit',timeZone:cities[k]});
+  return speak(k+' için saat '+t);
+}
   if(s.includes('saat kaç'))return speak('Saat '+clock(new Date()));
   if(/tarih|günlerden/.test(s))return speak(new Date().toLocaleDateString('tr-TR',{weekday:'long',day:'numeric',month:'long'}));
   const sites={youtube:'https://youtube.com',google:'https://google.com',whatsapp:'https://wa.me/',instagram:'https://instagram.com',harita:'https://maps.google.com'};
   for(const k in sites)if(s.includes(k)){speak('Açıyorum.');return setTimeout(()=>location.href=sites[k],900)}
   if(/merhaba|selam|nasılsın/.test(s))return speak('Merhaba, ben Lucy. Seni dinliyorum.');
+const m=s.match(/(\d+)\s*(artı|eksi|çarpı|bölü|\+|-|\*|\/)\s*(\d+)/);
+if(m){
+  const a=+m[1],b=+m[3],o=m[2];
+  let r;
+  if(o==='artı'||o==='+')r=a+b;
+  else if(o==='eksi'||o==='-')r=a-b;
+  else if(o==='çarpı'||o==='*')r=a*b;
+  else r=a/b;
+  return speak('Sonuç '+r);
+}
   speak('Bunu henüz bilmiyorum.');
 }
 
