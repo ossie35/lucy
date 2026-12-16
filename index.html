@@ -22,7 +22,10 @@ canvas{width:min(100vw,460px);aspect-ratio:1;cursor:pointer;margin-top:3vh}
 #say{font-size:1.25rem;min-height:3.2em;max-width:32ch}
 #heard{color:var(--dim);min-height:1.5em;margin:8px}
 #list{list-style:none;padding:0;width:min(100%,380px)}
-#list li{display:flex;justify-content:space-between;border:1px solid #2b2560;border-radius:14px;padding:12px 16px;margin-top:8px;font-variant-numeric:tabular-nums}
+#list li{--c:#3fe0ff;display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding:12px 14px 12px 18px;font:800 1rem Orbitron,system-ui,sans-serif;letter-spacing:.08em;font-variant-numeric:tabular-nums;text-align:left;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 22%,transparent),transparent 70%);box-shadow:inset 3px 0 var(--c),inset 0 0 0 1px color-mix(in srgb,var(--c) 35%,transparent);clip-path:polygon(0 0,calc(100% - 16px) 0,100% 16px,100% 100%,16px 100%,0 calc(100% - 16px))}
+#list li.alarm{--c:#ffb347}
+#list button{flex:none;margin-left:12px;width:30px;height:30px;border:1px solid var(--c);color:var(--c);transform:rotate(45deg);cursor:pointer}
+#list button span{display:block;transform:rotate(-45deg)}
 button{background:none;border:0;color:var(--b);font:inherit}
 p.help{margin-top:auto;padding-top:20px;color:var(--dim);font-size:.85rem}
 </style>
@@ -109,10 +112,6 @@ function orbits(t){
     g.globalAlpha=x.ringing?.5+.5*Math.sin(t*10):1;g.beginPath();g.arc(300,300,R,start,end);g.stroke();
     const px=300+R*Math.cos(end),py=300+R*Math.sin(end);
     g.beginPath();g.arc(px,py,8,0,TAU);g.fill();
-    const s=Math.ceil(left/1000);
-    const label=x.type==='alarm'?'Alarm '+clock(new Date(x.at)):[s/3600,s/60%60,s%60].map(n=>String(Math.floor(n)).padStart(2,'0')).join(':');
-    g.font='600 24px Orbitron,system-ui';g.textAlign='center';
-    g.fillText(label,Math.min(510,Math.max(90,px)),Math.min(590,Math.max(26,py-14)));
   });
 }
 
@@ -243,10 +242,15 @@ cv.onkeydown=e=>{if(e.key==='Enter')tap()};
 
 /* liste ve alarmlar */
 function render(){
-  $('list').replaceChildren(...items.filter(x=>x.type==='note').map(x=>{
+  $('list').replaceChildren(...items.map(x=>{
     const li=document.createElement('li'),t=document.createElement('span'),b=document.createElement('button');
-    t.textContent=x.text;
-    b.textContent='Sil';b.onclick=()=>{items=items.filter(y=>y!==x);save();render()};
+    li.className=x.type;
+    if(x.type==='note')t.textContent=x.text;
+    else if(x.ringing)t.textContent='Süre doldu';
+    else if(x.type==='alarm')t.textContent='Alarm '+clock(new Date(x.at));
+    else{const s=Math.max(0,Math.ceil((x.at-Date.now())/1000));t.textContent='Sayaç '+[s/3600,s/60%60,s%60].map(n=>String(Math.floor(n)).padStart(2,'0')).join(':')}
+    b.innerHTML='<span>✕</span>';b.setAttribute('aria-label','Sil');
+    b.onclick=()=>{items=items.filter(y=>y!==x);save();render();if(!items.some(y=>y.ringing))state='idle'};
     li.append(t,b);return li;
   }));
   if(items.some(x=>x.ringing))$('say').textContent='Süre doldu, küreye dokun';
@@ -262,6 +266,15 @@ setTimeout(()=>{
   const h=new Date().getHours();
   speak(h>=5&&h<12?'Günaydın':h>=12&&h<18?'İyi günler':h>=18&&h<23?'İyi akşamlar':'İyi geceler');
 },2200);
+let fade;
+function fadeText(){
+  clearTimeout(fade);
+  fade=setTimeout(()=>{
+    if(state==='listen'||window.speechSynthesis?.speaking)return fadeText();
+    for(const id of['say','heard'])if($(id).textContent)$(id).textContent='';
+  },5000);
+}
+for(const id of['say','heard'])new MutationObserver(()=>{if($(id).textContent)fadeText()}).observe($(id),{childList:true});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script>
 </body>
