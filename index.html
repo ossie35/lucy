@@ -30,10 +30,9 @@ p.help{margin-top:auto;padding-top:20px;color:var(--dim);font-size:.85rem}
 <body>
 <h1><span>LUCY</span></h1>
 <canvas id="orb" width="600" height="600" role="button" tabindex="0" aria-label="Lucy ile konuş"></canvas>
-<p id="say">Küreye dokun ve konuş.</p>
+<p id="say"></p>
 <p id="heard"></p>
 <ul id="list"></ul>
-<p class="help">“Yarım saatlik sayaç aç” · “9.30 için alarm kur” · “Saat kaç” · “Hava nasıl” · “Not al süt al” · “YouTube aç” · “Her şeyi iptal et”<br>Alarm ve sayaç için uygulama açık kalmalı.</p>
 <script>
 const $=id=>document.getElementById(id), cv=$('orb'), g=cv.getContext('2d');
 let state='idle', energy=0, ac, lock;
@@ -50,8 +49,11 @@ const E=[];
 V.forEach((a,i)=>V.forEach((b,j)=>{if(j>i&&Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<1.1)E.push([a,b])}));
 const rot=(p,ax,ay)=>{const[x,y,z]=p,X=x*Math.cos(ay)+z*Math.sin(ay),Z=z*Math.cos(ay)-x*Math.sin(ay);return[X,y*Math.cos(ax)-Z*Math.sin(ax),y*Math.sin(ax)+Z*Math.cos(ax)]};
 const proj=(p,R)=>{const k=3.2/(3.2-p[2]);return[300+p[0]*R*k,300+p[1]*R*k,k,p[2]]};
-function line(a,b,color,alpha,w){g.globalAlpha=alpha;g.strokeStyle=color;g.lineWidth=w;g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke()}
+let born,born01=0;
+function line(a,b,color,alpha,w){g.globalAlpha=alpha*born01;g.strokeStyle=color;g.lineWidth=w;g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke()}
 function draw(t){
+  born??=t;
+  born01=1-(1-Math.min(1,(t-born)/2200))**3;
   t/=1000;
   const target={idle:.1,listen:.45,talk:.6,ring:1}[state];
   energy+=(target-energy)*.08;
@@ -66,7 +68,8 @@ function draw(t){
   g.fillStyle=main;
   shell.forEach((p,i)=>{
     const wave=1+energy*.16*Math.sin(p[1]*7+t*6)*Math.sin(p[0]*5+t*3);
-    const q=proj(rot(p.map(c=>c*wave),.4,t*.25),185);
+    const far=1+(1-born01)*(i*7%13)/4;
+    const q=proj(rot(p.map(c=>c*wave*far),.4,t*.25+(1-born01)*3),185);
     g.globalAlpha=.15+(q[3]+1.2)*.3;
     const s=(i%23?1.8:4)*q[2];
     g.fillRect(q[0],q[1],s,s);
@@ -89,10 +92,29 @@ function draw(t){
       if(i%8===0)line(A,at(a).map((v,j)=>j<2?300+(v-300)*1.05:v),c,.5,1.5);
     }
   });
+  orbits(t);
   g.globalAlpha=1;
   requestAnimationFrame(draw);
 }
 requestAnimationFrame(draw);
+
+function orbits(t){
+  g.globalCompositeOperation='source-over';
+  items.filter(x=>x.at).slice(0,4).forEach((x,i)=>{
+    const R=236+i*18,left=Math.max(0,x.at-Date.now()),part=Math.min(1,left/(x.at-(x.from||x.at-left)||1));
+    const c=x.ringing?'#ff3dcb':x.type==='alarm'?'#ffb347':'#3fe0ff';
+    const start=-Math.PI/2,end=start+TAU*(x.ringing?1:part);
+    g.strokeStyle=g.fillStyle=c;
+    g.globalAlpha=.15;g.lineWidth=5;g.beginPath();g.arc(300,300,R,0,TAU);g.stroke();
+    g.globalAlpha=x.ringing?.5+.5*Math.sin(t*10):1;g.beginPath();g.arc(300,300,R,start,end);g.stroke();
+    const px=300+R*Math.cos(end),py=300+R*Math.sin(end);
+    g.beginPath();g.arc(px,py,8,0,TAU);g.fill();
+    const s=Math.ceil(left/1000);
+    const label=x.type==='alarm'?'Alarm '+clock(new Date(x.at)):[s/3600,s/60%60,s%60].map(n=>String(Math.floor(n)).padStart(2,'0')).join(':');
+    g.font='600 24px Orbitron,system-ui';g.textAlign='center';
+    g.fillText(label,Math.min(510,Math.max(90,px)),Math.min(590,Math.max(26,py-14)));
+  });
+}
 
 /* ses */
 function speak(text){
@@ -129,7 +151,7 @@ function digits(s){
 
 /* komutlar */
 const clock=d=>d.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});
-function add(x){items.push(x);save();render()}
+function add(x){x.from=Date.now();items.push(x);save();render()}
 function duration(s){
   s=s.replace(/(\d+) buçuk/g,(_,n)=>+n+.5).replace(/yarım/g,'0.5').replace(/çeyrek saat/g,'15 dakika');
   let sec=0;
@@ -221,15 +243,13 @@ cv.onkeydown=e=>{if(e.key==='Enter')tap()};
 
 /* liste ve alarmlar */
 function render(){
-  $('list').replaceChildren(...items.map(x=>{
+  $('list').replaceChildren(...items.filter(x=>x.type==='note').map(x=>{
     const li=document.createElement('li'),t=document.createElement('span'),b=document.createElement('button');
-    if(x.type==='note')t.textContent=x.text;
-    else if(x.ringing)t.textContent='Süre doldu, küreye dokun';
-    else if(x.type==='alarm')t.textContent='Alarm '+clock(new Date(x.at));
-    else{const s=Math.max(0,Math.ceil((x.at-Date.now())/1000));t.textContent='Sayaç '+[s/3600,s/60%60,s%60].map(n=>String(Math.floor(n)).padStart(2,'0')).join(':')}
-    b.textContent='Sil';b.onclick=()=>{items=items.filter(y=>y!==x);save();render();if(!items.some(y=>y.ringing))state='idle'};
+    t.textContent=x.text;
+    b.textContent='Sil';b.onclick=()=>{items=items.filter(y=>y!==x);save();render()};
     li.append(t,b);return li;
   }));
+  if(items.some(x=>x.ringing))$('say').textContent='Süre doldu, küreye dokun';
 }
 setInterval(()=>{
   for(const x of items)if(x.at&&Date.now()>=x.at)x.ringing=true;
@@ -237,6 +257,11 @@ setInterval(()=>{
   render();
 },1000);
 render();
+setTimeout(()=>{
+  if(state!=='idle')return;
+  const h=new Date().getHours();
+  speak(h>=5&&h<12?'Günaydın':h>=12&&h<18?'İyi günler':h>=18&&h<23?'İyi akşamlar':'İyi geceler');
+},2200);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script>
 </body>
